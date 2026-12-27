@@ -33,8 +33,9 @@ export async function exportBillToExcel(
 
   sheet.columns = [
     { key: "index", width: 8 },
+    { key: "itemType", width: 10 },
     { key: "name", width: 26 },
-    { key: "spec", width: 20 },
+    { key: "spec", width: 22 },
     { key: "unit", width: 9 },
     { key: "unitPrice", width: 14 },
     { key: "quantity", width: 12 },
@@ -43,7 +44,7 @@ export async function exportBillToExcel(
   ];
 
   // Row 1: Title
-  sheet.mergeCells("A1:H1");
+  sheet.mergeCells("A1:I1");
   const titleCell = sheet.getCell("A1");
   titleCell.value = "大王椰板材 · 销售计价账单";
   titleCell.font = { name: "Microsoft YaHei", size: 16, bold: true, color: { argb: "FF0F172A" } };
@@ -52,18 +53,18 @@ export async function exportBillToExcel(
 
   // Row 2: Metadata
   const customerText = (meta.customerName ?? "").trim() || "散客/未填写";
-  sheet.mergeCells("A2:D2");
+  sheet.mergeCells("A2:E2");
   sheet.getCell("A2").value = `客户名称：${customerText}`;
   sheet.getCell("A2").font = { name: "Microsoft YaHei", size: 10, color: { argb: "FF57534E" } };
 
-  sheet.mergeCells("E2:H2");
-  sheet.getCell("E2").value = `开单日期：${meta.billDate}`;
-  sheet.getCell("E2").font = { name: "Microsoft YaHei", size: 10, color: { argb: "FF57534E" } };
-  sheet.getCell("E2").alignment = { horizontal: "right", vertical: "middle" };
+  sheet.mergeCells("F2:I2");
+  sheet.getCell("F2").value = `开单日期：${meta.billDate}`;
+  sheet.getCell("F2").font = { name: "Microsoft YaHei", size: 10, color: { argb: "FF57534E" } };
+  sheet.getCell("F2").alignment = { horizontal: "right", vertical: "middle" };
   sheet.getRow(2).height = 22;
 
   // Row 3: Bill Note (optional)
-  sheet.mergeCells("A3:H3");
+  sheet.mergeCells("A3:I3");
   sheet.getCell("A3").value = (meta.note ?? "").trim()
     ? `整单备注：${meta.note?.trim()}`
     : "整单备注：无";
@@ -73,6 +74,7 @@ export async function exportBillToExcel(
   // Row 4: Table header
   const headerValues = [
     "序号",
+    "类型",
     "产品名称",
     "规格",
     "单位",
@@ -110,28 +112,31 @@ export async function exportBillToExcel(
     row.getCell(1).value = idx + 1;
     row.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
 
-    row.getCell(2).value = line.name;
-    row.getCell(3).value = line.spec;
-    row.getCell(4).value = line.unit;
-    row.getCell(4).alignment = { horizontal: "center", vertical: "middle" };
+    row.getCell(2).value = line.itemType === "accessory" ? "配件" : "板材";
+    row.getCell(2).alignment = { horizontal: "center", vertical: "middle" };
 
-    row.getCell(5).value = Number(line.unitPriceNormalized);
-    row.getCell(5).numFmt = "#,##0.00##";
-    row.getCell(5).alignment = { horizontal: "right", vertical: "middle" };
+    row.getCell(3).value = line.name;
+    row.getCell(4).value = line.spec;
+    row.getCell(5).value = line.unit;
+    row.getCell(5).alignment = { horizontal: "center", vertical: "middle" };
 
-    row.getCell(6).value = Number(line.quantityNormalized);
-    row.getCell(6).numFmt = "#,##0.###";
+    row.getCell(6).value = Number(line.unitPriceNormalized);
+    row.getCell(6).numFmt = "#,##0.00##";
     row.getCell(6).alignment = { horizontal: "right", vertical: "middle" };
 
-    // Excel formula + pre-verified result from BigInt engine
-    row.getCell(7).value = {
-      formula: `ROUND(E${rowNum}*F${rowNum},2)`,
-      result: centsToNumber(line.subtotalCents),
-    };
-    row.getCell(7).numFmt = "¥#,##0.00";
+    row.getCell(7).value = Number(line.quantityNormalized);
+    row.getCell(7).numFmt = "#,##0.###";
     row.getCell(7).alignment = { horizontal: "right", vertical: "middle" };
 
-    row.getCell(8).value = line.remark;
+    // Excel formula + pre-verified result from BigInt engine
+    row.getCell(8).value = {
+      formula: `ROUND(F${rowNum}*G${rowNum},2)`,
+      result: centsToNumber(line.subtotalCents),
+    };
+    row.getCell(8).numFmt = "¥#,##0.00";
+    row.getCell(8).alignment = { horizontal: "right", vertical: "middle" };
+
+    row.getCell(9).value = line.remark;
 
     row.eachCell((cell) => {
       cell.font = { name: "Microsoft YaHei", size: 10, color: { argb: "FF0F172A" } };
@@ -151,26 +156,26 @@ export async function exportBillToExcel(
   const subtotalRowNum = currentRow;
   const subtotalRow = sheet.getRow(subtotalRowNum);
   subtotalRow.height = 24;
-  sheet.mergeCells(`A${subtotalRowNum}:E${subtotalRowNum}`);
+  sheet.mergeCells(`A${subtotalRowNum}:F${subtotalRowNum}`);
   subtotalRow.getCell(1).value = "商品小计";
   subtotalRow.getCell(1).alignment = { horizontal: "right", vertical: "middle" };
   subtotalRow.getCell(1).font = { name: "Microsoft YaHei", size: 10, bold: true };
 
-  subtotalRow.getCell(6).value = {
-    formula: `SUM(F${startRow}:F${lastDataRow})`,
-    result: Number(computed.totalQuantityFormatted),
-  };
-  subtotalRow.getCell(6).numFmt = "#,##0.###";
-  subtotalRow.getCell(6).alignment = { horizontal: "right", vertical: "middle" };
-  subtotalRow.getCell(6).font = { name: "Microsoft YaHei", size: 10, bold: true };
-
   subtotalRow.getCell(7).value = {
     formula: `SUM(G${startRow}:G${lastDataRow})`,
-    result: centsToNumber(computed.subtotalCents),
+    result: Number(computed.totalQuantityFormatted),
   };
-  subtotalRow.getCell(7).numFmt = "¥#,##0.00";
+  subtotalRow.getCell(7).numFmt = "#,##0.###";
   subtotalRow.getCell(7).alignment = { horizontal: "right", vertical: "middle" };
   subtotalRow.getCell(7).font = { name: "Microsoft YaHei", size: 10, bold: true };
+
+  subtotalRow.getCell(8).value = {
+    formula: `SUM(H${startRow}:H${lastDataRow})`,
+    result: centsToNumber(computed.subtotalCents),
+  };
+  subtotalRow.getCell(8).numFmt = "¥#,##0.00";
+  subtotalRow.getCell(8).alignment = { horizontal: "right", vertical: "middle" };
+  subtotalRow.getCell(8).font = { name: "Microsoft YaHei", size: 10, bold: true };
   currentRow++;
 
   // Optional shipping row
@@ -179,12 +184,12 @@ export async function exportBillToExcel(
     shippingRowNum = currentRow;
     const row = sheet.getRow(shippingRowNum);
     row.height = 22;
-    sheet.mergeCells(`A${shippingRowNum}:F${shippingRowNum}`);
+    sheet.mergeCells(`A${shippingRowNum}:G${shippingRowNum}`);
     row.getCell(1).value = "运费 / 附加费 (+)";
     row.getCell(1).alignment = { horizontal: "right", vertical: "middle" };
-    row.getCell(7).value = centsToNumber(computed.shippingCents);
-    row.getCell(7).numFmt = "¥#,##0.00";
-    row.getCell(7).alignment = { horizontal: "right", vertical: "middle" };
+    row.getCell(8).value = centsToNumber(computed.shippingCents);
+    row.getCell(8).numFmt = "¥#,##0.00";
+    row.getCell(8).alignment = { horizontal: "right", vertical: "middle" };
     currentRow++;
   }
 
@@ -194,12 +199,12 @@ export async function exportBillToExcel(
     discountRowNum = currentRow;
     const row = sheet.getRow(discountRowNum);
     row.height = 22;
-    sheet.mergeCells(`A${discountRowNum}:F${discountRowNum}`);
+    sheet.mergeCells(`A${discountRowNum}:G${discountRowNum}`);
     row.getCell(1).value = "整单优惠 (-)";
     row.getCell(1).alignment = { horizontal: "right", vertical: "middle" };
-    row.getCell(7).value = centsToNumber(computed.discountCents);
-    row.getCell(7).numFmt = "¥#,##0.00";
-    row.getCell(7).alignment = { horizontal: "right", vertical: "middle" };
+    row.getCell(8).value = centsToNumber(computed.discountCents);
+    row.getCell(8).numFmt = "¥#,##0.00";
+    row.getCell(8).alignment = { horizontal: "right", vertical: "middle" };
     currentRow++;
   }
 
@@ -207,7 +212,7 @@ export async function exportBillToExcel(
   const totalRowNum = currentRow;
   const totalRow = sheet.getRow(totalRowNum);
   totalRow.height = 28;
-  sheet.mergeCells(`A${totalRowNum}:F${totalRowNum}`);
+  sheet.mergeCells(`A${totalRowNum}:G${totalRowNum}`);
   totalRow.getCell(1).value = "应收总金额";
   totalRow.getCell(1).alignment = { horizontal: "right", vertical: "middle" };
   totalRow.getCell(1).font = {
@@ -217,17 +222,17 @@ export async function exportBillToExcel(
     color: { argb: "FF0F172A" },
   };
 
-  let totalFormula = `G${subtotalRowNum}`;
-  if (shippingRowNum) totalFormula += `+G${shippingRowNum}`;
-  if (discountRowNum) totalFormula += `-G${discountRowNum}`;
+  let totalFormula = `H${subtotalRowNum}`;
+  if (shippingRowNum) totalFormula += `+H${shippingRowNum}`;
+  if (discountRowNum) totalFormula += `-H${discountRowNum}`;
 
-  totalRow.getCell(7).value = {
+  totalRow.getCell(8).value = {
     formula: totalFormula,
     result: centsToNumber(computed.totalCents),
   };
-  totalRow.getCell(7).numFmt = "¥#,##0.00";
-  totalRow.getCell(7).alignment = { horizontal: "right", vertical: "middle" };
-  totalRow.getCell(7).font = {
+  totalRow.getCell(8).numFmt = "¥#,##0.00";
+  totalRow.getCell(8).alignment = { horizontal: "right", vertical: "middle" };
+  totalRow.getCell(8).font = {
     name: "Microsoft YaHei",
     size: 12,
     bold: true,

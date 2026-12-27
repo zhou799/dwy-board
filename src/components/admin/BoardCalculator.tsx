@@ -14,6 +14,7 @@ import {
 import {
   calculateBill,
   PricingCalculationError,
+  type BillItemType,
   type BillLineInput,
   type ComputedBill,
 } from "@/lib/pricing";
@@ -38,12 +39,13 @@ function getTodayDateString(): string {
   return `${y}-${m}-${d}`;
 }
 
-function createEmptyLine(): BillLineInput {
+function createEmptyLine(itemType: BillItemType = "board"): BillLineInput {
   return {
     id: `line_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    itemType,
     name: "",
-    spec: "1220×2440×18mm",
-    unit: "张",
+    spec: "",
+    unit: itemType === "accessory" ? "个" : "张",
     unitPrice: "",
     quantity: "",
     remark: "",
@@ -83,7 +85,10 @@ export function BoardCalculator() {
             note: parsed.note ?? "",
             discount: parsed.discount ?? "",
             shipping: parsed.shipping ?? "",
-            items: parsed.items,
+            items: parsed.items.map((item) => ({
+              ...item,
+              itemType: item.itemType === "accessory" ? "accessory" : "board",
+            })),
           });
         }
       }
@@ -140,11 +145,11 @@ export function BoardCalculator() {
     }));
   }
 
-  function addLine() {
+  function addLine(itemType: BillItemType = "board") {
     setExportStatus(null);
     setDraft((prev) => ({
       ...prev,
-      items: [...prev.items, createEmptyLine()],
+      items: [...prev.items, createEmptyLine(itemType)],
     }));
   }
 
@@ -366,17 +371,18 @@ export function BoardCalculator() {
       {/* Line items table */}
       <div className="mt-5 overflow-hidden rounded-2xl border border-[#E7E5E4] bg-white shadow-2xs">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[880px] text-left text-sm">
+          <table className="w-full min-w-[940px] text-left text-sm">
             <thead className="border-b border-[#E7E5E4] bg-[#FAF5F2] text-xs font-semibold text-[#57534E]">
               <tr>
-                <th className="w-12 px-3 py-3 text-center">#</th>
-                <th className="px-3 py-3">产品名称</th>
-                <th className="w-40 px-3 py-3">规格</th>
+                <th className="w-10 px-2.5 py-3 text-center">#</th>
+                <th className="w-24 px-2.5 py-3">类型</th>
+                <th className="px-3 py-3">产品 / 配件名称</th>
+                <th className="w-40 px-3 py-3">规格（手填）</th>
                 <th className="w-20 px-3 py-3">单位</th>
                 <th className="w-32 px-3 py-3 text-right">临时单价 (元) *</th>
                 <th className="w-28 px-3 py-3 text-right">数量 *</th>
                 <th className="w-32 px-3 py-3 text-right">行小计 (元)</th>
-                <th className="w-36 px-3 py-3">备注</th>
+                <th className="w-32 px-3 py-3">备注</th>
                 <th className="w-20 px-3 py-3 text-center">操作</th>
               </tr>
             </thead>
@@ -388,6 +394,7 @@ export function BoardCalculator() {
                 const qtyErr =
                   isRowError && calcResult.error?.field === "quantity";
                 const computedLine = calcResult.computed?.lines[idx];
+                const isAccessory = item.itemType === "accessory";
 
                 return (
                   <tr
@@ -396,8 +403,34 @@ export function BoardCalculator() {
                       isRowError ? "bg-[#FEF2F2]/70" : "hover:bg-[#FAF5F2]/50"
                     }
                   >
-                    <td className="px-3 py-2.5 text-center text-xs font-semibold text-[#78716C] tabular-nums">
+                    <td className="px-2.5 py-2.5 text-center text-xs font-semibold text-[#78716C] tabular-nums">
                       {idx + 1}
+                    </td>
+                    <td className="px-2.5 py-2.5">
+                      <select
+                        aria-label={`第 ${idx + 1} 行类型`}
+                        value={isAccessory ? "accessory" : "board"}
+                        onChange={(e) => {
+                          const nextType = e.target.value as BillItemType;
+                          updateLine(idx, {
+                            itemType: nextType,
+                            unit:
+                              item.unit === "张" || item.unit === "个"
+                                ? nextType === "accessory"
+                                  ? "个"
+                                  : "张"
+                                : item.unit,
+                          });
+                        }}
+                        className={`w-full cursor-pointer rounded-lg border px-2 py-1.5 text-xs font-semibold focus:outline-none ${
+                          isAccessory
+                            ? "border-[#FCD34D] bg-[#FFFBEB] text-[#92400E]"
+                            : "border-[#D6D3D1] bg-[#FAF5F2] text-[#44403C]"
+                        }`}
+                      >
+                        <option value="board">板材</option>
+                        <option value="accessory">配件</option>
+                      </select>
                     </td>
                     <td className="px-3 py-2.5">
                       <input
@@ -406,7 +439,9 @@ export function BoardCalculator() {
                         onChange={(e) =>
                           updateLine(idx, { name: e.target.value })
                         }
-                        placeholder="如：ENF生态板 浅胡桃"
+                        placeholder={
+                          isAccessory ? "如：铰链 / 封边条 / 胶水" : "如：ENF生态板 浅胡桃"
+                        }
                         className="w-full rounded-lg border border-[#E7E5E4] bg-white px-2.5 py-1.5 text-sm focus:border-[#78716C] focus:outline-none"
                       />
                     </td>
@@ -417,13 +452,16 @@ export function BoardCalculator() {
                         onChange={(e) =>
                           updateLine(idx, { spec: e.target.value })
                         }
+                        placeholder={
+                          isAccessory ? "填写规格/型号" : "如：1220×2440×18mm"
+                        }
                         className="w-full rounded-lg border border-[#E7E5E4] bg-white px-2.5 py-1.5 text-xs tabular-nums focus:border-[#78716C] focus:outline-none"
                       />
                     </td>
                     <td className="px-3 py-2.5">
                       <input
                         type="text"
-                        value={item.unit ?? "张"}
+                        value={item.unit ?? (isAccessory ? "个" : "张")}
                         onChange={(e) =>
                           updateLine(idx, { unit: e.target.value })
                         }
@@ -515,14 +553,22 @@ export function BoardCalculator() {
           </table>
         </div>
 
-        <div className="border-t border-[#E7E5E4] bg-[#FAF5F2]/60 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2.5 border-t border-[#E7E5E4] bg-[#FAF5F2]/60 px-4 py-3">
           <button
             type="button"
-            onClick={addLine}
+            onClick={() => addLine("board")}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-[#A8A29E] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#D97706] hover:text-[#D97706]"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>添加一行板材明细</span>
+            <span>添加板材明细</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => addLine("accessory")}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-[#D97706]/60 bg-[#FFFBEB] px-3.5 py-2 text-xs font-semibold text-[#92400E] transition-colors hover:border-[#D97706] hover:bg-[#FEF3C7]"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>添加配件明细</span>
           </button>
         </div>
       </div>

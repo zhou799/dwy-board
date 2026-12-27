@@ -37,8 +37,11 @@ export class PricingCalculationError extends Error {
   }
 }
 
+export type BillItemType = "board" | "accessory";
+
 export interface BillLineInput {
   id: string;
+  itemType?: BillItemType;
   name: string;
   spec?: string;
   unit?: string;
@@ -55,6 +58,7 @@ export interface BillCalculationInput {
 
 export interface ComputedBillLine {
   id: string;
+  itemType: BillItemType;
   name: string;
   spec: string;
   unit: string;
@@ -363,11 +367,18 @@ export function calculateBill(input: BillCalculationInput): ComputedBill {
     subtotalCents += lineCents;
     totalQuantityScaled += qtyParsed.scaled;
 
+    const itemType: BillItemType =
+      item.itemType === "accessory" ? "accessory" : "board";
+    const defaultName =
+      itemType === "accessory" ? `配件项目 ${rowNo}` : `板材项目 ${rowNo}`;
+    const defaultUnit = itemType === "accessory" ? "个" : "张";
+
     lines.push({
       id: item.id,
-      name: (item.name ?? "").trim() || `板材项目 ${rowNo}`,
+      itemType,
+      name: (item.name ?? "").trim() || defaultName,
       spec: (item.spec ?? "").trim(),
-      unit: (item.unit ?? "").trim() || "张",
+      unit: (item.unit ?? "").trim() || defaultUnit,
       remark: (item.remark ?? "").trim(),
       unitPriceNormalized: priceParsed.normalized,
       quantityNormalized: qtyParsed.normalized,
